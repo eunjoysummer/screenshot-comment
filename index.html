@@ -1,0 +1,452 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>스크린샷 코멘트</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+/* VOICE: a quiet review tool, fast to use on a phone.
+   IDEA: a redline sheet: screenshots with numbered pins and a numbered note list beside them.
+   PICTURE: the screenshot itself with pins and boxes, framed so it reads apart from the controls.
+   COLOUR and TYPE: graphite ground, cream-to-mint pins (남길컷 palette), Noto Sans KR.
+   LAYOUT: two rows of actions, thumbnails (+ first, drag to reorder), the image with its own
+   buttons on top, then notes. Side by side above 900px, stacked below. */
+:root{color-scheme:light dark;
+--bg:light-dark(#F4F6F7,#0F1115);--card:light-dark(#FFFFFF,#1A1D24);--card2:light-dark(#E8ECEE,#262A33);
+--ink:light-dark(#141A1F,#F2F4F6);--ink2:light-dark(#4E5968,#B0B8C1);--ink3:light-dark(#6B7684,#8B95A1);
+--mint:#9EE2D2;--cream:#EEDFB4;--on:#0D1719;--line:light-dark(#D7DDE1,#2C313B);--danger:#FF8A75}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 'Noto Sans KR',system-ui,sans-serif;overflow-x:clip}
+button,textarea,input{font:inherit;color:inherit}
+button{cursor:pointer;border:0;border-radius:12px;min-height:44px;padding:0 14px;background:var(--card2);font-weight:600;transition:filter .1s,transform .1s}
+button:active{filter:brightness(.85);transform:scale(.97)}
+button:focus-visible,textarea:focus-visible,.tab:focus-visible{outline:2px solid var(--mint);outline-offset:2px}
+.pri,[aria-pressed=true]{background:var(--mint);color:var(--on)}
+.top{position:sticky;top:0;z-index:5;background:var(--bg);padding:14px 16px 10px;display:flex;flex-direction:column;gap:8px}
+.top h1{font-size:20px;margin:0 0 2px;letter-spacing:-.02em}
+.acts{display:grid;gap:8px}
+.acts.two{grid-template-columns:1fr 1fr}.acts.three{grid-template-columns:repeat(3,1fr)}
+.acts button{padding:0 8px}
+.tabs{display:flex;gap:8px;overflow-x:auto;padding:0 16px 12px}
+.tab{flex:none;position:relative;width:64px;height:64px;border-radius:12px;overflow:hidden;background:var(--card2);border:2px solid transparent;padding:0;touch-action:pan-x}
+.tab.on{border-color:var(--mint)}.tab img{width:100%;height:100%;object-fit:cover;display:block;pointer-events:none}
+.tab b{position:absolute;left:4px;top:4px;font-size:11px;background:var(--on);color:var(--mint);border-radius:99px;padding:0 6px;line-height:18px}
+.tab.drag{opacity:.9;transform:scale(1.08);box-shadow:0 6px 16px #0006;z-index:2;transition:none}
+.add{flex:none;width:52px;height:64px;border-radius:12px;font-size:26px;font-weight:500;padding:0;background:var(--mint);color:var(--on)}
+.main{display:grid;gap:16px;padding:0 16px 32px}
+@media(min-width:900px){.main{grid-template-columns:minmax(0,1fr) 360px;align-items:start}.notes{position:sticky;top:150px}}
+/* The image is framed: a line and a shadow keep it apart from the page. */
+.frame{position:relative;border-radius:16px;border:1px solid var(--line);box-shadow:0 6px 24px #0000002e;overflow:hidden;background:var(--card)}
+.stage{position:relative;touch-action:pan-y;user-select:none;-webkit-user-select:none}
+.stage.boxing{touch-action:none}
+.stage img{display:block;width:100%;height:auto;pointer-events:none}
+.tools{position:absolute;top:8px;right:8px;display:flex;gap:6px;z-index:3}
+.tools button{min-height:36px;height:36px;padding:0 10px;font-size:13px;border-radius:99px;background:#0D1719cc;color:#F2F4F6;backdrop-filter:blur(6px)}
+.tools .dan{color:var(--danger)}
+.pin{position:absolute;width:28px;height:28px;margin:-14px 0 0 -14px;border-radius:50%;background:var(--mint);color:var(--on);font-size:13px;font-weight:700;display:grid;place-items:center;box-shadow:0 0 0 2px var(--on),0 2px 8px #0008;touch-action:none;cursor:grab}
+.pin.sel{background:var(--cream);transform:scale(1.15)}
+.box{position:absolute;border:2px solid var(--mint);border-radius:6px;background:#9EE2D222;pointer-events:none}
+.box.sel{border-color:var(--cream);background:#EEDFB422}
+.box.draft{border-style:dashed}
+.empty{display:grid;place-items:center;text-align:center;min-height:52vh;border:2px dashed var(--line);border-radius:16px;padding:24px;color:var(--ink2)}
+.empty strong{display:block;font-size:22px;color:var(--ink);margin-bottom:6px}
+.hint{font-size:13px;color:var(--ink3);margin:8px 2px 0}
+.notes{display:flex;flex-direction:column;gap:10px}
+.notes h2{font-size:17px;margin:0;display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.notes h2 span{font-size:13px;color:var(--ink3);font-weight:500}
+.note{background:var(--card);border-radius:16px;padding:12px;display:grid;grid-template-columns:28px minmax(0,1fr) auto;gap:10px;align-items:start;border:2px solid transparent}
+.note.sel{border-color:var(--cream)}
+.note .n{width:28px;height:28px;border-radius:50%;background:var(--mint);color:var(--on);font-weight:700;font-size:13px;display:grid;place-items:center}
+.note .xy{font-size:12px;color:var(--ink3);margin-bottom:4px}
+/* Grows with the text, so the whole comment stays in view while typing. */
+.note textarea{width:100%;min-height:44px;resize:none;overflow:hidden;border:1px solid var(--line);border-radius:10px;background:transparent;padding:8px 10px;font-size:16px;line-height:1.45}
+.note .del{min-height:36px;padding:0 10px;background:transparent;color:var(--ink3);font-size:13px}
+.out{background:var(--card);border-radius:16px;padding:12px}
+.out h3{margin:0 0 6px;font-size:13px;color:var(--ink3);font-weight:600}
+.out pre{margin:0;white-space:pre-wrap;font:13px/1.5 'Noto Sans KR',system-ui,sans-serif;color:var(--ink2);max-height:120px;overflow:auto}
+.modal{position:fixed;inset:0;background:#000c;display:none;flex-direction:column;align-items:center;justify-content:center;gap:12px;padding:16px;z-index:20}
+.modal.on{display:flex}.modal img{max-width:100%;max-height:78vh;border-radius:12px}
+.modal p{color:#fff;margin:0;font-size:14px;text-align:center}
+.toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:12px;font-size:14px;opacity:0;transition:opacity .2s;pointer-events:none;z-index:30;max-width:calc(100% - 32px)}
+.toast.on{opacity:1}
+@media(prefers-reduced-motion:reduce){.toast,button{transition:none}.pin.sel,button:active{transform:none}}
+</style>
+</head>
+<body>
+<div class="top">
+  <h1>스크린샷 코멘트</h1>
+  <div class="acts two">
+    <button id="allBtn" class="pri">전체 복사</button>
+    <button id="clearBtn">전체 지우기</button>
+  </div>
+  <div class="acts three">
+    <button id="imgCopyBtn">이미지 복사</button>
+    <button id="copyBtn">코멘트 복사</button>
+    <button id="boxBtn" aria-pressed="false">영역 그리기</button>
+  </div>
+</div>
+<div class="tabs" id="tabs"></div>
+<div class="main">
+  <section>
+    <div id="stageWrap"></div>
+    <p class="hint" id="hint"></p>
+  </section>
+  <aside class="notes" id="notes"></aside>
+</div>
+<input type="file" id="file" accept="image/*" multiple hidden>
+<div class="modal" id="modal" role="dialog" aria-label="표시된 이미지">
+  <img id="modalImg" alt="코멘트 번호가 표시된 이미지">
+  <p id="modalMsg">이미지를 길게 눌러 복사하거나 저장해요.</p>
+  <button id="modalClose" class="pri">닫기</button>
+</div>
+<div class="toast" id="toast" role="status"></div>
+<script>
+{
+const $ = id => document.getElementById(id);
+const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+let imgs = [];      // {id, name, src, w, h, notes:[{id, x, y, w?, h?, text}]}
+let cur = 0, selId = null, confirmClear = false, boxMode = false;
+
+// ---- storage (IndexedDB, best effort) ----
+let db = null;
+const dbReady = new Promise(res => {
+  try {
+    const r = indexedDB.open('shot-notes', 1);
+    r.onupgradeneeded = () => r.result.createObjectStore('kv');
+    r.onsuccess = () => { db = r.result; res(); };
+    r.onerror = () => res();
+  } catch (e) { res(); }
+});
+let saveT = 0;
+function save() {
+  clearTimeout(saveT);
+  saveT = setTimeout(() => {
+    if (!db) return;
+    try { db.transaction('kv', 'readwrite').objectStore('kv').put({imgs, cur}, 'state'); } catch (e) {}
+  }, 300);
+}
+async function load() {
+  await dbReady;
+  if (!db) return;
+  try {
+    const r = db.transaction('kv').objectStore('kv').get('state');
+    r.onsuccess = () => { if (r.result) { imgs = r.result.imgs || []; cur = Math.min(r.result.cur || 0, Math.max(0, imgs.length - 1)); render(); } };
+  } catch (e) {}
+}
+
+// ---- adding images (picker, drop, paste); big shots are scaled to 2000px for storage ----
+function addFiles(files) {
+  const list = [...files].filter(f => f.type.startsWith('image/'));
+  if (!list.length) return;
+  let left = list.length;
+  list.forEach(f => {
+    const fr = new FileReader();
+    fr.onload = () => {
+      const im = new Image();
+      im.onload = () => {
+        const k = Math.min(1, 2000 / Math.max(im.naturalWidth, im.naturalHeight));
+        let src = fr.result;
+        if (k < 1 || f.size > 1.5e6) {
+          const c = document.createElement('canvas');
+          c.width = Math.round(im.naturalWidth * k); c.height = Math.round(im.naturalHeight * k);
+          c.getContext('2d').drawImage(im, 0, 0, c.width, c.height);
+          src = c.toDataURL('image/jpeg', 0.9);
+        }
+        imgs.push({id: Date.now() + Math.random(), name: f.name || '붙여넣은 이미지', src, w: im.naturalWidth, h: im.naturalHeight, notes: []});
+        if (--left === 0) { cur = imgs.length - 1; selId = null; render(); save(); toast(list.length + '장 추가했어요.'); }
+      };
+      im.src = fr.result;
+    };
+    fr.readAsDataURL(f);
+  });
+}
+$('file').onchange = e => { addFiles(e.target.files); e.target.value = ''; };
+document.addEventListener('dragover', e => e.preventDefault());
+document.addEventListener('drop', e => { e.preventDefault(); addFiles(e.dataTransfer.files); });
+document.addEventListener('paste', e => {
+  if (e.target.tagName === 'TEXTAREA') return;
+  const files = [...(e.clipboardData?.items || [])].filter(i => i.kind === 'file').map(i => i.getAsFile()).filter(Boolean);
+  if (files.length) { e.preventDefault(); addFiles(files); }
+});
+
+// ---- rendering ----
+function render() {
+  const im = imgs[cur];
+  $('tabs').innerHTML = `<button class="add" id="add2" aria-label="이미지 추가">+</button>` + imgs.map((m, i) =>
+    `<button class="tab${i === cur ? ' on' : ''}" data-i="${i}" aria-label="이미지 ${i + 1}, 길게 눌러 끌면 순서를 바꿔요"><img src="${m.src}" alt=""><b>${i + 1}</b></button>`
+  ).join('');
+  $('add2').onclick = () => $('file').click();
+  bindTabs();
+
+  if (!im) {
+    $('stageWrap').innerHTML = `<div class="empty"><div><strong>스크린샷을 올려 주세요.</strong>여러 장을 한 번에 올릴 수 있어요.<div style="display:flex;justify-content:center;margin-top:16px"><button class="pri" id="add3">이미지 고르기</button></div><p class="hint">Claude 앱 안에서는 사진 고르기가 막힐 수 있어요. 그럴 땐 오른쪽 위 메뉴에서 브라우저로 열어 주세요.</p></div></div>`;
+    $('add3').onclick = () => $('file').click();
+    $('hint').textContent = '';
+    $('notes').innerHTML = '';
+    return;
+  }
+  $('stageWrap').innerHTML = `<div class="frame"><div class="tools">
+      <button id="tClear" aria-label="이 이미지의 코멘트 비우기">코멘트 비우기</button>
+      <button id="tCopy" aria-label="이 이미지 복사">복사</button>
+      <button id="tDel" class="dan" aria-label="이 이미지 삭제">삭제</button>
+    </div><div class="stage${boxMode ? ' boxing' : ''}" id="stage"><img src="${im.src}" alt="${esc(im.name)}">${
+    im.notes.map((n, i) => (n.w ? `<div class="box${n.id === selId ? ' sel' : ''}" style="left:${n.x * 100}%;top:${n.y * 100}%;width:${n.w * 100}%;height:${n.h * 100}%"></div>` : '') +
+      `<div class="pin${n.id === selId ? ' sel' : ''}" data-id="${n.id}" style="left:${n.x * 100}%;top:${n.y * 100}%" role="button" aria-label="코멘트 ${i + 1}">${i + 1}</div>`).join('')
+  }</div></div>`;
+  $('tClear').onclick = () => {
+    if (!im.notes.length) return toast('비울 코멘트가 없어요.');
+    const keep = im.notes; im.notes = []; selId = null; render(); save();
+    toast('이 이미지의 코멘트를 비웠어요.');
+    lastUndo = () => { im.notes = keep; render(); save(); };
+  };
+  $('tCopy').onclick = () => copyImage(im);
+  $('tDel').onclick = () => { imgs.splice(cur, 1); cur = Math.max(0, Math.min(cur, imgs.length - 1)); selId = null; render(); save(); toast('이미지를 뺐어요.'); };
+  $('hint').textContent = boxMode ? '끌어서 영역을 잡아요. 하나 그리면 영역 그리기가 꺼지고 다시 스크롤할 수 있어요.' : '탭하면 점을 찍어요. 번호는 끌어서 옮길 수 있어요.';
+  bindStage();
+  renderNotes();
+}
+let lastUndo = null;
+function renderNotes() {
+  const im = imgs[cur];
+  $('notes').innerHTML = `<h2>이미지 ${cur + 1} 코멘트 <span>${esc(im.name)} · ${im.w}×${im.h}</span></h2>` +
+    (im.notes.length ? '' : `<p class="hint">아직 코멘트가 없어요. 이미지에서 고칠 곳을 탭해 주세요.</p>`) +
+    im.notes.map((n, i) => `<div class="note${n.id === selId ? ' sel' : ''}" data-id="${n.id}">
+      <span class="n">${i + 1}</span>
+      <div><div class="xy">${where(im, n)}</div><textarea rows="1" data-id="${n.id}" placeholder="무엇을 바꿀지 적어 주세요." aria-label="코멘트 ${i + 1}">${esc(n.text)}</textarea></div>
+      <button class="del" data-id="${n.id}" aria-label="코멘트 ${i + 1} 삭제">삭제</button></div>`).join('') +
+    `<div class="out"><h3>전체 코멘트</h3><pre id="preview">${esc(exportText())}</pre></div>`;
+  document.querySelectorAll('.note textarea').forEach(t => {
+    grow(t);
+    t.oninput = () => { grow(t); const n = findNote(t.dataset.id); n.text = t.value; $('preview').textContent = exportText(); save(); };
+    t.onfocus = () => select(t.dataset.id, false);
+  });
+  document.querySelectorAll('.note .del').forEach(b => b.onclick = () => {
+    im.notes = im.notes.filter(n => String(n.id) !== b.dataset.id); selId = null; render(); save();
+  });
+}
+const grow = t => { t.style.height = 'auto'; t.style.height = t.scrollHeight + 2 + 'px'; };
+const findNote = id => imgs[cur].notes.find(n => String(n.id) === String(id));
+function where(im, n) {
+  const px = (v, s) => Math.round(v * s);
+  return n.w
+    ? `영역 x ${px(n.x, im.w)}–${px(n.x + n.w, im.w)}, y ${px(n.y, im.h)}–${px(n.y + n.h, im.h)} px`
+    : `x ${px(n.x, im.w)}, y ${px(n.y, im.h)} px (${Math.round(n.x * 100)}%, ${Math.round(n.y * 100)}%)`;
+}
+function select(id, focus = true) {
+  selId = id;
+  document.querySelectorAll('.pin').forEach(p => p.classList.toggle('sel', p.dataset.id === String(id)));
+  document.querySelectorAll('.note').forEach(p => p.classList.toggle('sel', p.dataset.id === String(id)));
+  const im = imgs[cur];
+  document.querySelectorAll('.box').forEach((b, i) => b.classList.toggle('sel', String(im.notes.filter(n => n.w)[i]?.id) === String(id)));
+  if (focus) { const t = document.querySelector(`textarea[data-id="${id}"]`); t?.focus({preventScroll: true}); t?.scrollIntoView({block: 'nearest', behavior: 'smooth'}); }
+}
+
+// ---- thumbnails: tap to open, hold and drag to reorder ----
+function bindTabs() {
+  document.querySelectorAll('.tab').forEach(t => {
+    let timer = 0, dragging = false, sx = 0, moved = false;
+    t.onpointerdown = e => {
+      sx = e.clientX; moved = false;
+      timer = setTimeout(() => { dragging = true; t.classList.add('drag'); t.setPointerCapture(e.pointerId); navigator.vibrate?.(15); }, 300);
+    };
+    t.onpointermove = e => {
+      if (!dragging) { if (Math.abs(e.clientX - sx) > 8) { clearTimeout(timer); moved = true; } return; }
+      e.preventDefault();
+      t.style.transform = `translateX(${e.clientX - sx}px) scale(1.08)`;
+    };
+    const end = e => {
+      clearTimeout(timer);
+      if (!dragging) return;
+      dragging = false; t.classList.remove('drag'); t.style.transform = '';
+      const from = +t.dataset.i;
+      const others = [...document.querySelectorAll('.tab')].filter(x => x !== t).map(x => x.getBoundingClientRect());
+      let to = others.filter(r => r.left + r.width / 2 < e.clientX).length;
+      if (to !== from) {
+        const [m] = imgs.splice(from, 1); imgs.splice(to, 0, m);
+        const curId = imgs.indexOf(m); cur = curId; render(); save(); toast(`${to + 1}번째로 옮겼어요.`);
+      }
+      moved = true;
+    };
+    t.onpointerup = end; t.onpointercancel = end;
+    t.onclick = () => { if (moved) return; cur = +t.dataset.i; selId = null; render(); save(); };
+    t.oncontextmenu = e => e.preventDefault();
+  });
+}
+
+// ---- stage gestures: tap = point, drag = box (in 영역 그리기), drag a pin = move it ----
+function bindStage() {
+  const st = $('stage'), im = imgs[cur];
+  const rel = e => { const r = st.getBoundingClientRect(); return {x: Math.min(1, Math.max(0, (e.clientX - r.left) / r.width)), y: Math.min(1, Math.max(0, (e.clientY - r.top) / r.height))}; };
+  let start = null, draft = null, moving = null, moved = false;
+  st.onpointerdown = e => {
+    const pin = e.target.closest('.pin');
+    if (pin) { moving = findNote(pin.dataset.id); moved = false; pin.setPointerCapture(e.pointerId); e.preventDefault(); return; }
+    start = rel(e); st.setPointerCapture(e.pointerId);
+  };
+  st.onpointermove = e => {
+    if (moving) {
+      const p = rel(e); moved = true;
+      if (moving.w) { moving.x = Math.min(1 - moving.w, Math.max(0, p.x)); moving.y = Math.min(1 - moving.h, Math.max(0, p.y)); } else { moving.x = p.x; moving.y = p.y; }
+      const el = st.querySelector(`.pin[data-id="${moving.id}"]`); el.style.left = moving.x * 100 + '%'; el.style.top = moving.y * 100 + '%';
+      const bi = im.notes.filter(n => n.w).indexOf(moving);
+      if (bi >= 0) { const b = st.querySelectorAll('.box')[bi]; b.style.left = moving.x * 100 + '%'; b.style.top = moving.y * 100 + '%'; }
+      return;
+    }
+    if (!start || !boxMode) return;
+    const p = rel(e), r = st.getBoundingClientRect();
+    if (!draft && Math.hypot((p.x - start.x) * r.width, (p.y - start.y) * r.height) < 12) return;
+    if (!draft) { draft = document.createElement('div'); draft.className = 'box draft'; st.appendChild(draft); }
+    Object.assign(draft.style, {left: Math.min(p.x, start.x) * 100 + '%', top: Math.min(p.y, start.y) * 100 + '%', width: Math.abs(p.x - start.x) * 100 + '%', height: Math.abs(p.y - start.y) * 100 + '%'});
+  };
+  st.onpointerup = e => {
+    if (moving) { const id = moving.id; moving = null; if (moved) { save(); renderNotes(); } select(id, !moved); return; }
+    if (!start) return;
+    const p = rel(e), n = {id: Date.now(), text: ''};
+    if (draft) { n.x = Math.min(p.x, start.x); n.y = Math.min(p.y, start.y); n.w = Math.abs(p.x - start.x); n.h = Math.abs(p.y - start.y); }
+    else { n.x = start.x; n.y = start.y; }
+    // One box, then 영역 그리기 turns off so the image scrolls again.
+    if (draft && boxMode) setBox(false);
+    start = null; draft = null;
+    im.notes.push(n); selId = n.id; render(); save(); select(n.id);
+  };
+  st.onpointercancel = () => { start = null; moving = null; draft?.remove(); draft = null; };
+}
+
+// ---- export ----
+function exportText() {
+  return imgs.map((im, i) => {
+    const lines = im.notes.map((n, j) => `${j + 1}. [${where(im, n)}] ${n.text.trim() || '(내용 없음)'}`);
+    return `[이미지 ${i + 1}] ${im.name} (${im.w}×${im.h})\n` + (lines.length ? lines.join('\n') : '코멘트 없음');
+  }).join('\n\n');
+}
+$('copyBtn').onclick = async () => {
+  if (!imgs.length) return toast('먼저 이미지를 올려 주세요.');
+  try { await navigator.clipboard.writeText(exportText()); toast('코멘트를 복사했어요. 이미지와 같이 붙여 넣어 주세요.'); }
+  catch (e) { toast('복사가 막혔어요. 아래 전체 코멘트를 길게 눌러 복사해 주세요.'); }
+};
+// Annotated PNG of one image, as a Blob.
+function marked(im) {
+  return new Promise(res => {
+    const pic = new Image();
+    pic.onload = () => {
+      const c = document.createElement('canvas'); c.width = pic.naturalWidth; c.height = pic.naturalHeight;
+      const g = c.getContext('2d'); g.drawImage(pic, 0, 0);
+      const u = Math.max(c.width, c.height) / 900, rr = 15 * u;
+      im.notes.forEach((n, i) => {
+        const x = n.x * c.width, y = n.y * c.height;
+        if (n.w) { g.strokeStyle = '#9EE2D2'; g.lineWidth = 3 * u; g.strokeRect(x, y, n.w * c.width, n.h * c.height); }
+        g.beginPath(); g.arc(x, y, rr + 2 * u, 0, 7); g.fillStyle = '#0D1719'; g.fill();
+        g.beginPath(); g.arc(x, y, rr, 0, 7); g.fillStyle = '#9EE2D2'; g.fill();
+        g.fillStyle = '#0D1719'; g.font = `700 ${14 * u}px sans-serif`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(String(i + 1), x, y + u);
+      });
+      c.toBlob(res, 'image/png');
+    };
+    pic.src = im.src;
+  });
+}
+let dl = null;
+(async () => { try { dl = await window.claude?.use?.('downloads'); } catch (e) { dl = null; } })();
+const safe = n => n.replace(/\.[a-z0-9]+$/i, '').replace(/[^\w가-힣-]+/g, '_').slice(0, 40);
+
+// Copy the marked-up image; where the browser blocks it, show it to long-press instead.
+async function copyImage(im) {
+  if (!im) return toast('먼저 이미지를 올려 주세요.');
+  const blobP = marked(im);
+  try {
+    if (!window.ClipboardItem) throw 0;
+    await navigator.clipboard.write([new ClipboardItem({'image/png': blobP})]);
+    toast('이미지를 복사했어요. 바로 붙여 넣으면 돼요.');
+  } catch (e) {
+    $('modalImg').src = URL.createObjectURL(await blobP);
+    $('modalMsg').textContent = '이 브라우저는 바로 복사가 안 돼요. 이미지를 길게 눌러 복사해 주세요.';
+    $('modal').classList.add('on');
+  }
+}
+$('imgCopyBtn').onclick = () => copyImage(imgs[cur]);
+
+// ---- a plain (stored) zip, so every image comes down as one file ----
+const CRC = (() => { const t = new Uint32Array(256); for (let n = 0; n < 256; n++) { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xEDB88320 ^ (c >>> 1) : c >>> 1; t[n] = c >>> 0; } return t; })();
+const crc32 = u => { let c = 0xFFFFFFFF; for (let i = 0; i < u.length; i++) c = CRC[(c ^ u[i]) & 255] ^ (c >>> 8); return (c ^ 0xFFFFFFFF) >>> 0; };
+function zip(files) {
+  const enc = new TextEncoder(), parts = [], dir = [];
+  let off = 0;
+  for (const f of files) {
+    const name = enc.encode(f.name), data = f.data, crc = crc32(data);
+    const h = new DataView(new ArrayBuffer(30));
+    h.setUint32(0, 0x04034b50, true); h.setUint16(4, 20, true); h.setUint16(6, 0x0800, true);
+    h.setUint32(14, crc, true); h.setUint32(18, data.length, true); h.setUint32(22, data.length, true); h.setUint16(26, name.length, true);
+    parts.push(h, name, data);
+    const d = new DataView(new ArrayBuffer(46));
+    d.setUint32(0, 0x02014b50, true); d.setUint16(4, 20, true); d.setUint16(6, 20, true); d.setUint16(8, 0x0800, true);
+    d.setUint32(16, crc, true); d.setUint32(20, data.length, true); d.setUint32(24, data.length, true); d.setUint16(28, name.length, true); d.setUint32(42, off, true);
+    dir.push(d, name);
+    off += 30 + name.length + data.length;
+  }
+  const size = dir.reduce((s, x) => s + x.byteLength, 0);
+  const e = new DataView(new ArrayBuffer(22));
+  e.setUint32(0, 0x06054b50, true); e.setUint16(8, files.length, true); e.setUint16(10, files.length, true); e.setUint32(12, size, true); e.setUint32(16, off, true);
+  return new Blob([...parts, ...dir, e], {type: 'application/zip'});
+}
+
+// 전체 복사: every marked-up image saved (one zip when there are several), all comments copied.
+$('allBtn').onclick = async () => {
+  if (!imgs.length) return toast('먼저 이미지를 올려 주세요.');
+  let copied = false;
+  try { await navigator.clipboard.writeText(exportText()); copied = true; } catch (e) {}
+  if (!dl) {
+    toast((copied ? '코멘트는 복사했어요. ' : '') + '여기서는 저장이 막혀 있어요. 이미지 복사로 한 장씩 길게 눌러 저장해 주세요.');
+    return;
+  }
+  toast(`이미지 ${imgs.length}장을 저장할 파일로 묶고 있어요.`);
+  const d = new Date(), day = `${d.getFullYear()}${String(d.getMonth() + 1).padStart(2, '0')}${String(d.getDate()).padStart(2, '0')}`;
+  let file;
+  if (imgs.length === 1) {
+    file = {filename: `${safe(imgs[0].name)}_코멘트.png`, data: await marked(imgs[0])};
+  } else {
+    const files = [];
+    for (let i = 0; i < imgs.length; i++) {
+      const b = await marked(imgs[i]);
+      files.push({name: `${String(i + 1).padStart(2, '0')}_${safe(imgs[i].name)}_코멘트.png`, data: new Uint8Array(await b.arrayBuffer())});
+    }
+    files.push({name: '코멘트.txt', data: new TextEncoder().encode(exportText())});
+    file = {filename: `스크린샷코멘트_${day}.zip`, data: zip(files)};
+  }
+  try {
+    await dl.save(file);
+    toast((copied ? '코멘트는 복사했어요. ' : '') + (imgs.length === 1 ? '이미지를 내려받고 있어요.' : `이미지 ${imgs.length}장을 zip 파일 하나로 내려받고 있어요.`) + ' 다운로드 알림을 확인해 주세요.');
+  } catch (e) {
+    if (e?.code === 'declined') return toast('저장을 취소했어요.');
+    toast(e?.code === 'host_unavailable' ? '이 앱에서는 저장이 안 돼요. 브라우저로 열어 주세요.' : '저장하지 못했어요.');
+  }
+};
+
+function setBox(on) { boxMode = on; $('boxBtn').setAttribute('aria-pressed', on); }
+$('boxBtn').onclick = () => {
+  if (!imgs.length) return toast('먼저 이미지를 올려 주세요.');
+  setBox(!boxMode); render();
+  if (boxMode) toast('이미지에서 끌어 영역을 그려 주세요.');
+};
+$('modalClose').onclick = () => $('modal').classList.remove('on');
+$('clearBtn').onclick = () => {
+  if (!imgs.length) return;
+  if (!confirmClear) { confirmClear = true; $('clearBtn').textContent = '정말 지울까요?'; setTimeout(() => { confirmClear = false; $('clearBtn').textContent = '전체 지우기'; }, 3000); return; }
+  confirmClear = false; $('clearBtn').textContent = '전체 지우기';
+  imgs = []; cur = 0; selId = null; setBox(false); render(); save(); toast('모두 지웠어요.');
+};
+document.addEventListener('keydown', e => {
+  if (e.target.tagName === 'TEXTAREA') return;
+  if (e.key === 'ArrowRight' && cur < imgs.length - 1) { cur++; selId = null; render(); }
+  if (e.key === 'ArrowLeft' && cur > 0) { cur--; selId = null; render(); }
+});
+let tt = 0;
+function toast(m) { const t = $('toast'); t.textContent = m; t.classList.add('on'); clearTimeout(tt); tt = setTimeout(() => t.classList.remove('on'), 2600); }
+
+render();
+load();
+}
+</script>
+</body>
+</html>
